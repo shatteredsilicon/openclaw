@@ -1,4 +1,4 @@
-export { isVerbose, isYes, setVerbose, setYes } from "./global-state.js";
+export { isQuirkQwen36StripTrailingColon, isVerbose, isYes, setQuirkQwen36StripTrailingColon, setVerbose, setYes } from "./global-state.js";
 import { isVerbose } from "./global-state.js";
 import { getLogger, isFileLogLevelEnabled } from "./logging/logger.js";
 import { theme } from "./terminal/theme.js";

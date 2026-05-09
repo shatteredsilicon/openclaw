@@ -19,7 +19,7 @@ import {
 } from "../../gateway/net.js";
 import type { GatewayWsLogStyle } from "../../gateway/ws-logging.js";
 import { setGatewayWsLogStyle } from "../../gateway/ws-logging.js";
-import { setVerbose } from "../../globals.js";
+import { setQuirkQwen36StripTrailingColon, setVerbose } from "../../globals.js";
 import { isTruthyEnvValue } from "../../infra/env.js";
 import { formatErrorMessage } from "../../infra/errors.js";
 import { GatewayLockError } from "../../infra/gateway-lock.js";
@@ -58,6 +58,7 @@ type GatewayRunOpts = {
   compact?: boolean;
   rawStream?: boolean;
   rawStreamPath?: unknown;
+  quirkQwen36StripSpuriousTrailingColonFromJsonKeys?: boolean;
   dev?: boolean;
   reset?: boolean;
 };
@@ -87,6 +88,7 @@ const GATEWAY_RUN_BOOLEAN_KEYS = [
   "claudeCliLogs",
   "compact",
   "rawStream",
+  "quirkQwen36StripSpuriousTrailingColonFromJsonKeys",
 ] as const;
 
 const SUPERVISED_GATEWAY_LOCK_RETRY_MS = 5000;
@@ -464,6 +466,7 @@ async function runGatewayCommand(opts: GatewayRunOpts) {
   }
 
   setVerbose(Boolean(opts.verbose));
+  setQuirkQwen36StripTrailingColon(Boolean(opts.quirkQwen36StripSpuriousTrailingColonFromJsonKeys));
   if (opts.cliBackendLogs || opts.claudeCliLogs) {
     setConsoleSubsystemFilter(["agent/cli-backend"]);
     process.env.OPENCLAW_CLI_BACKEND_LOG_OUTPUT = "1";
@@ -893,6 +896,11 @@ export function addGatewayRunCommand(cmd: Command): Command {
     .option("--compact", 'Alias for "--ws-log compact"', false)
     .option("--raw-stream", "Log raw model stream events to jsonl", false)
     .option("--raw-stream-path <path>", "Raw stream jsonl path")
+    .option(
+      "--quirk-qwen36-strip-spurious-trailing-colon-from-json-keys",
+      "Strip spurious trailing colons from JSON keys in cron tool params (Qwen 3.6 function-calling quirk)",
+      false,
+    )
     .action(async (opts, command) => {
       await runGatewayCommand(resolveGatewayRunOptions(opts, command));
     });

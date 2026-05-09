@@ -1,5 +1,6 @@
 import { Type, type TSchema } from "typebox";
 import { getRuntimeConfig } from "../../config/config.js";
+import { isQuirkQwen36StripTrailingColon } from "../../globals.js";
 import { normalizeCronJobCreate, normalizeCronJobPatch } from "../../cron/normalize.js";
 import type { CronDelivery, CronMessageChannel } from "../../cron/types.js";
 import { normalizeHttpWebhookUrl } from "../../cron/webhook-url.js";
@@ -85,6 +86,26 @@ const REMINDER_CONTEXT_MARKER = "\n\nRecent context:\n";
 
 function isMissingOrEmptyObject(value: unknown): boolean {
   return !value || (isRecord(value) && Object.keys(value).length === 0);
+}
+
+/**
+ * Recursively strip trailing colons from JSON object keys.
+ * Workaround for Qwen 3.6 function-calling quirk where certain keys
+ * get a spurious trailing colon (e.g. "name:" instead of "name").
+ */
+function stripTrailingColonsFromKeys(obj: unknown): unknown {
+  if (!obj || typeof obj !== "object") {
+    return obj;
+  }
+  if (Array.isArray(obj)) {
+    return obj.map((item) => stripTrailingColonsFromKeys(item));
+  }
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(obj)) {
+    const cleanKey = key.endsWith(":") ? key.slice(0, -1) : key;
+    cleaned[cleanKey] = stripTrailingColonsFromKeys(val);
+  }
+  return cleaned;
 }
 
 function recoverCronObjectFromFlatParams(params: Record<string, unknown>): {
@@ -773,6 +794,12 @@ Use jobId as the canonical identifier; id is accepted for compatibility. Use con
             }
           }
 
+          // Qwen 3.6 function-calling quirk: certain JSON keys get a spurious
+          // trailing colon (e.g. "name:" instead of "name"). Strip them if enabled.
+          if (isQuirkQwen36StripTrailingColon() && params.job && typeof params.job === "object") {
+            params.job = stripTrailingColonsFromKeys(params.job) as Record<string, unknown>;
+          }
+
           if (!params.job || typeof params.job !== "object") {
             throw new Error("job required");
           }
@@ -882,6 +909,11 @@ Use jobId as the canonical identifier; id is accepted for compatibility. Use con
               params.patch = synthetic.value;
               recoveredFlatPatch = true;
             }
+          }
+
+          // Qwen 3.6 function-calling quirk: strip spurious trailing colons from keys
+          if (isQuirkQwen36StripTrailingColon() && params.patch && typeof params.patch === "object") {
+            params.patch = stripTrailingColonsFromKeys(params.patch) as Record<string, unknown>;
           }
 
           if (!params.patch || typeof params.patch !== "object") {
